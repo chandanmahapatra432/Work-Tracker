@@ -1,6 +1,6 @@
 export type DeadlineStatus = "overdue" | "soon" | "ok" | "done";
 
-const SOON_DAYS = 3;
+const SOON_DAYS = 7;
 
 /** Today as YYYY-MM-DD in India time, so "due today" flips at local midnight. */
 export function todayInIndia(): string {
