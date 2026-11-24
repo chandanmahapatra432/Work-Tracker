@@ -178,6 +178,21 @@ export function VideoFormDialog({
               </div>
             </div>
 
+            {isAdmin && (
+              <div className="grid gap-2">
+                <Label htmlFor="deadline">Finish by (optional)</Label>
+                <Input
+                  id="deadline"
+                  name="deadline"
+                  type="date"
+                  defaultValue={video?.deadline ?? ""}
+                />
+                <p className="text-xs text-muted-foreground">
+                  The editor sees a warning with this date until the video is Completed.
+                </p>
+              </div>
+            )}
+
             <div className="grid gap-2">
               <Label htmlFor="progress">Progress</Label>
               <Select name="progress" defaultValue={video?.progress ?? "Pending"}>

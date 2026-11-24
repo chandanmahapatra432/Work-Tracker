@@ -18,6 +18,8 @@ import { DeleteVideoButton } from "./delete-video-button";
 import { VideoFormDialog } from "./video-form-dialog";
 import type { Client, Editor, Video } from "@/db/schema";
 import { formatCurrency } from "@/lib/currency";
+import { deadlineStatus, describeDeadline } from "@/lib/deadline";
+import { cn } from "@/lib/utils";
 
 type VideoWithRelations = Video & { client: Client; editor: Editor };
 
@@ -26,14 +28,16 @@ export function VideoTable({
   clients,
   editors,
   isAdmin,
+  today,
 }: {
   videos: VideoWithRelations[];
   clients: Client[];
   editors: Editor[];
   isAdmin: boolean;
+  today: string;
 }) {
   const [editing, setEditing] = useState<VideoWithRelations | null>(null);
-  const columnCount = isAdmin ? 8 : 6;
+  const columnCount = isAdmin ? 9 : 7;
 
   return (
     <>
@@ -45,6 +49,7 @@ export function VideoTable({
               <TableHead>Client</TableHead>
               <TableHead>Editor</TableHead>
               <TableHead>Date</TableHead>
+              <TableHead>Finish by</TableHead>
               {isAdmin && (
                 <>
                   <TableHead>Price</TableHead>
@@ -71,6 +76,32 @@ export function VideoTable({
                     <TableCell>{v.client.name}</TableCell>
                     <TableCell>{v.editor.name}</TableCell>
                     <TableCell>{v.date}</TableCell>
+                    <TableCell>
+                      {v.deadline ? (
+                        <div className="flex flex-col items-start gap-1">
+                          <span>{v.deadline}</span>
+                          {(() => {
+                            const status = deadlineStatus(v.deadline, v.progress, today);
+                            if (status === "done" || status === "ok" || status === null) return null;
+                            return (
+                              <Badge
+                                variant="secondary"
+                                className={cn(
+                                  "font-normal",
+                                  status === "overdue"
+                                    ? "bg-destructive/10 text-destructive"
+                                    : "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                                )}
+                              >
+                                {describeDeadline(v.deadline, today)}
+                              </Badge>
+                            );
+                          })()}
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
                     {isAdmin && (
                       <>
                         <TableCell>{formatCurrency(v.price)}</TableCell>

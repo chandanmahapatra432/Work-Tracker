@@ -124,6 +124,8 @@ export const videos = pgTable("videos", {
     .default(0),
   editorPaid: boolean("editor_paid").notNull().default(false),
   date: date("date", { mode: "string" }).notNull(),
+  // Date the editor has to finish this video by. Set by the admin only.
+  deadline: date("deadline", { mode: "string" }),
   progress: workProgressEnum("progress").notNull().default("Pending"),
   clientId: uuid("client_id")
     .notNull()

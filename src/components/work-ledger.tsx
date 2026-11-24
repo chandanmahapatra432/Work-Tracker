@@ -9,6 +9,7 @@ import { WorkFiltersBar } from "@/components/videos/work-filters-bar";
 import { VideoTable } from "@/components/videos/video-table";
 import type { Client, Editor, User, Video } from "@/db/schema";
 import { formatCurrency } from "@/lib/currency";
+import { deadlineStatus, describeDeadline } from "@/lib/deadline";
 
 type VideoWithRelations = Video & { client: Client; editor: Editor };
 
@@ -20,6 +21,7 @@ export function WorkLedger({
   filters,
   isAdmin,
   unlinkedEditor,
+  today,
 }: {
   videos: VideoWithRelations[];
   clients: Client[];
@@ -28,7 +30,16 @@ export function WorkLedger({
   filters: { client?: string; editor?: string; progress?: string; month?: string };
   isAdmin: boolean;
   unlinkedEditor: boolean;
+  today: string;
 }) {
+  const urgent = videos
+    .flatMap((v) => {
+      const status = deadlineStatus(v.deadline, v.progress, today);
+      return v.deadline && (status === "overdue" || status === "soon")
+        ? [{ id: v.id, name: v.name, deadline: v.deadline, status }]
+        : [];
+    })
+    .sort((a, b) => a.deadline.localeCompare(b.deadline));
   const totalUnbilled = videos.filter((v) => !v.invoiceId).reduce((sum, v) => sum + v.price, 0);
   const totalAll = videos.reduce((sum, v) => sum + v.price, 0);
 
@@ -92,9 +103,27 @@ export function WorkLedger({
         </div>
       )}
 
+      {!isAdmin && urgent.length > 0 && (
+        <div className="space-y-2 rounded-lg border border-amber-600/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-400">
+          <div className="flex items-center gap-2 font-medium">
+            <TriangleAlert className="size-4 shrink-0" />
+            <span>
+              {urgent.length} video{urgent.length === 1 ? "" : "s"} to finish soon
+            </span>
+          </div>
+          <ul className="space-y-1 pl-6">
+            {urgent.map((u) => (
+              <li key={u.id} className={u.status === "overdue" ? "font-medium text-destructive" : undefined}>
+                {u.name} — finish by {u.deadline} ({describeDeadline(u.deadline, today)})
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <WorkFiltersBar clients={clients} editors={editors} filters={filters} isAdmin={isAdmin} />
 
-      <VideoTable videos={videos} clients={clients} editors={editors} isAdmin={isAdmin} />
+      <VideoTable videos={videos} clients={clients} editors={editors} isAdmin={isAdmin} today={today} />
     </div>
   );
 }

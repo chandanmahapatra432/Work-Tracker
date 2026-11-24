@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { db } from "@/db";
 import { videos, clients, editors, users, WORK_PROGRESS_VALUES } from "@/db/schema";
 import { WorkLedger } from "@/components/work-ledger";
+import { todayInIndia } from "@/lib/deadline";
 
 export default async function HomePage({
   searchParams,
@@ -64,6 +65,7 @@ export default async function HomePage({
       filters={{ client, editor, progress, month }}
       isAdmin={isAdmin}
       unlinkedEditor={!isAdmin && !ownEditorId}
+      today={todayInIndia()}
     />
   );
 }

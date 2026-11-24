@@ -80,6 +80,11 @@ function readVideoInput(formData: FormData) {
     editorPayout = parsed;
   }
 
+  const deadline = str(formData, "deadline");
+  if (deadline !== null && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) {
+    return { error: "Deadline must be a valid date." } as const;
+  }
+
   return {
     data: {
       name,
@@ -88,6 +93,7 @@ function readVideoInput(formData: FormData) {
       date,
       price,
       editorPayout,
+      deadline,
       progress: progress as (typeof WORK_PROGRESS_VALUES)[number],
       notes: str(formData, "notes"),
     },
@@ -99,7 +105,7 @@ export async function createVideo(_prev: ActionResult, formData: FormData): Prom
   if ("error" in result) return { error: result.error };
 
   const admin = await isAdmin();
-  const { price, editorPayout, editorId, ...rest } = result.data;
+  const { price, editorPayout, editorId, deadline, ...rest } = result.data;
 
   let ownEditorId: string;
   if (admin) {
@@ -116,6 +122,7 @@ export async function createVideo(_prev: ActionResult, formData: FormData): Prom
     editorId: ownEditorId,
     price: admin ? (price ?? 0) : 0,
     editorPayout: admin ? (editorPayout ?? 0) : 0,
+    deadline: admin ? deadline : null,
   });
   revalidatePath("/");
   return {};
@@ -136,6 +143,7 @@ export async function updateVideo(
       editorPayout: videos.editorPayout,
       editorId: videos.editorId,
       clientId: videos.clientId,
+      deadline: videos.deadline,
     })
     .from(videos)
     .where(eq(videos.id, id));
@@ -144,7 +152,7 @@ export async function updateVideo(
   }
 
   const admin = await isAdmin();
-  const { price, editorPayout, editorId, ...rest } = result.data;
+  const { price, editorPayout, editorId, deadline, ...rest } = result.data;
 
   let ownEditorId: string;
   if (admin) {
@@ -161,7 +169,14 @@ export async function updateVideo(
 
   await db
     .update(videos)
-    .set({ ...rest, editorId: ownEditorId, price: nextPrice, editorPayout: nextPayout, updatedAt: new Date() })
+    .set({
+      ...rest,
+      editorId: ownEditorId,
+      price: nextPrice,
+      editorPayout: nextPayout,
+      deadline: admin ? deadline : (current?.deadline ?? null),
+      updatedAt: new Date(),
+    })
     .where(eq(videos.id, id));
 
   if (current?.invoiceId && nextPrice !== current.price) {
