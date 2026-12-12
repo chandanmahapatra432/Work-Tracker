@@ -1,8 +1,8 @@
 import PDFDocument from "pdfkit";
-import type { Client, Invoice, Video } from "@/db/schema";
+import type { Client, Invoice, InvoiceItem, Video } from "@/db/schema";
 import { BUSINESS_INFO } from "./business-info";
 
-type InvoiceData = Invoice & { client: Client; videos: Video[] };
+type InvoiceData = Invoice & { client: Client; videos: Video[]; items: InvoiceItem[] };
 
 const COLUMNS = [
   { key: "name", label: "Video", x: 50, width: 290 },
@@ -85,6 +85,18 @@ export function generateInvoicePdf(invoice: InvoiceData): Promise<Buffer> {
       doc.text(video.date, COLUMNS[1].x, y, { width: COLUMNS[1].width });
       doc.text(formatAmount(video.price), COLUMNS[2].x, y, { width: COLUMNS[2].width, align: "right" });
       y += 20;
+    }
+
+    for (const item of invoice.items) {
+      const descriptionWidth = COLUMNS[2].x - COLUMNS[0].x - 10;
+      const rowHeight = Math.max(20, doc.heightOfString(item.description, { width: descriptionWidth }) + 6);
+      if (y + rowHeight > 760) {
+        doc.addPage();
+        y = 50;
+      }
+      doc.text(item.description, COLUMNS[0].x, y, { width: descriptionWidth });
+      doc.text(formatAmount(item.amount), COLUMNS[2].x, y, { width: COLUMNS[2].width, align: "right" });
+      y += rowHeight;
     }
 
     y += 10;

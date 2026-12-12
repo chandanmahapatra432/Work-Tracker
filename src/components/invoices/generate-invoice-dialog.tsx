@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/select";
 import type { Client, Video } from "@/db/schema";
 import { formatCurrency } from "@/lib/currency";
-import { FileText, Plus } from "lucide-react";
+import { FileText, Plus, X } from "lucide-react";
 
 function firstOfMonth(offsetMonths: number): string {
   const d = new Date();
@@ -41,12 +41,17 @@ function lastOfMonth(offsetMonths: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+type ExtraRow = { key: number; description: string; amount: string };
+
+let nextExtraKey = 0;
+
 export function GenerateInvoiceDialog({ clients }: { clients: Client[] }) {
   const [open, setOpen] = useState(false);
   const [clientId, setClientId] = useState<string>("");
   const [periodStart, setPeriodStart] = useState(firstOfMonth(-1));
   const [periodEnd, setPeriodEnd] = useState(lastOfMonth(-1));
   const [eligible, setEligible] = useState<Video[]>([]);
+  const [extras, setExtras] = useState<ExtraRow[]>([]);
   const [isPreviewing, startPreview] = useTransition();
   const [isGenerating, startGenerate] = useTransition();
 
@@ -62,13 +67,25 @@ export function GenerateInvoiceDialog({ clients }: { clients: Client[] }) {
     });
   }, [open, clientId, periodStart, periodEnd]);
 
-  const total = eligible.reduce((sum, v) => sum + v.price, 0);
+  const extrasTotal = extras.reduce((sum, row) => {
+    const amount = Number(row.amount);
+    return Number.isFinite(amount) ? sum + amount : sum;
+  }, 0);
+  const total = eligible.reduce((sum, v) => sum + v.price, 0) + extrasTotal;
+
+  function updateExtra(key: number, patch: Partial<ExtraRow>) {
+    setExtras((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  }
 
   function handleGenerate() {
     const formData = new FormData();
     formData.set("clientId", clientId);
     formData.set("periodStart", periodStart);
     formData.set("periodEnd", periodEnd);
+    formData.set(
+      "extraItems",
+      JSON.stringify(extras.map(({ description, amount }) => ({ description, amount })))
+    );
 
     startGenerate(async () => {
       const result = await generateInvoice(formData);
@@ -76,6 +93,7 @@ export function GenerateInvoiceDialog({ clients }: { clients: Client[] }) {
         toast.error(result.error);
       } else {
         toast.success("Invoice generated");
+        setExtras([]);
         setOpen(false);
         if (result.id) window.open(`/api/invoices/${result.id}/pdf`, "_blank");
       }
@@ -90,7 +108,7 @@ export function GenerateInvoiceDialog({ clients }: { clients: Client[] }) {
           Generate invoice
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Generate invoice</DialogTitle>
           <DialogDescription>
@@ -153,10 +171,70 @@ export function GenerateInvoiceDialog({ clients }: { clients: Client[] }) {
                     <span className="shrink-0 text-muted-foreground">{formatCurrency(v.price)}</span>
                   </div>
                 ))}
+                {extras.map((row) => (
+                  <div key={row.key} className="flex items-center justify-between text-sm">
+                    <span className="truncate">{row.description || "Extra item"}</span>
+                    <span className="shrink-0 text-muted-foreground">
+                      {formatCurrency(Number.isFinite(Number(row.amount)) ? Number(row.amount) : 0)}
+                    </span>
+                  </div>
+                ))}
                 <div className="flex items-center justify-between border-t pt-1.5 text-sm font-medium">
                   <span>Total</span>
                   <span>{formatCurrency(total)}</span>
                 </div>
+              </div>
+            )}
+          </div>
+
+          <div className="grid gap-2">
+            <div className="flex items-center justify-between">
+              <Label>Extra items</Label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setExtras((rows) => [...rows, { key: nextExtraKey++, description: "", amount: "" }])
+                }
+              >
+                <Plus className="size-4" />
+                Add item
+              </Button>
+            </div>
+            {extras.length === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                Add anything else to bill on this invoice, like a thumbnail or a rush fee.
+              </p>
+            ) : (
+              <div className="grid gap-2">
+                {extras.map((row) => (
+                  <div key={row.key} className="flex items-center gap-2">
+                    <Input
+                      placeholder="Description"
+                      value={row.description}
+                      onChange={(e) => updateExtra(row.key, { description: e.target.value })}
+                    />
+                    <Input
+                      className="w-32 shrink-0"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="Amount"
+                      value={row.amount}
+                      onChange={(e) => updateExtra(row.key, { amount: e.target.value })}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Remove item"
+                      onClick={() => setExtras((rows) => rows.filter((r) => r.key !== row.key))}
+                    >
+                      <X className="size-4" />
+                    </Button>
+                  </div>
+                ))}
               </div>
             )}
           </div>

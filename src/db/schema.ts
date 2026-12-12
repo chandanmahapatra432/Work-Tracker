@@ -136,6 +136,18 @@ export const videos = pgTable("videos", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Extra line items added by hand when an invoice is generated (anything
+// that isn't one of the tracked videos). They count toward the subtotal.
+export const invoiceItems = pgTable("invoice_items", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  invoiceId: uuid("invoice_id")
+    .notNull()
+    .references(() => invoices.id, { onDelete: "cascade" }),
+  description: text("description").notNull(),
+  amount: numeric("amount", { precision: 10, scale: 2, mode: "number" }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const usersRelations = relations(users, ({ many }) => ({
   sessions: many(sessions),
 }));
@@ -153,6 +165,11 @@ export const editorsRelations = relations(editors, ({ one, many }) => ({
 export const invoicesRelations = relations(invoices, ({ one, many }) => ({
   client: one(clients, { fields: [invoices.clientId], references: [clients.id] }),
   videos: many(videos),
+  items: many(invoiceItems),
+}));
+
+export const invoiceItemsRelations = relations(invoiceItems, ({ one }) => ({
+  invoice: one(invoices, { fields: [invoiceItems.invoiceId], references: [invoices.id] }),
 }));
 
 export const videosRelations = relations(videos, ({ one }) => ({
@@ -167,6 +184,7 @@ export type NewClient = typeof clients.$inferInsert;
 export type Editor = typeof editors.$inferSelect;
 export type NewEditor = typeof editors.$inferInsert;
 export type Invoice = typeof invoices.$inferSelect;
+export type InvoiceItem = typeof invoiceItems.$inferSelect;
 export type Video = typeof videos.$inferSelect;
 export type NewVideo = typeof videos.$inferInsert;
 export const WORK_PROGRESS_VALUES = workProgressEnum.enumValues;

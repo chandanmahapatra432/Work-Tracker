@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { and, asc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { clients, editors, invoices, videos, INVOICE_STATUSES, WORK_PROGRESS_VALUES } from "@/db/schema";
+import { clients, editors, invoiceItems, invoices, videos, INVOICE_STATUSES, WORK_PROGRESS_VALUES } from "@/db/schema";
 import { nextInvoiceNumber } from "@/lib/invoice";
 import { auth } from "@/auth";
 
@@ -180,11 +180,7 @@ export async function updateVideo(
     .where(eq(videos.id, id));
 
   if (current?.invoiceId && nextPrice !== current.price) {
-    const [{ total }] = await db
-      .select({ total: sql<string>`coalesce(sum(${videos.price}), 0)` })
-      .from(videos)
-      .where(eq(videos.invoiceId, current.invoiceId));
-    await db.update(invoices).set({ subtotal: Number(total) }).where(eq(invoices.id, current.invoiceId));
+    await recalcInvoiceSubtotal(current.invoiceId);
     revalidatePath("/invoices");
   }
 
@@ -387,6 +383,49 @@ export async function getInvoiceableVideos(clientId: string, periodStart: string
   });
 }
 
+/** Extra line items from the dialog, sent as JSON: [{ description, amount }]. Blank rows are skipped. */
+function readExtraItems(formData: FormData) {
+  const raw = str(formData, "extraItems");
+  if (!raw) return { items: [] as { description: string; amount: number }[] } as const;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { error: "Extra items are invalid." } as const;
+  }
+  if (!Array.isArray(parsed)) return { error: "Extra items are invalid." } as const;
+
+  const items: { description: string; amount: number }[] = [];
+  for (const row of parsed) {
+    const description = typeof row?.description === "string" ? row.description.trim() : "";
+    const amountText = row?.amount === undefined || row?.amount === null ? "" : String(row.amount).trim();
+    if (!description && !amountText) continue;
+    if (!description) return { error: "Every extra item needs a description." } as const;
+    const amount = Number(amountText);
+    if (!amountText || !Number.isFinite(amount) || amount < 0) {
+      return { error: `Enter a valid amount for "${description}".` } as const;
+    }
+    items.push({ description, amount });
+  }
+  return { items } as const;
+}
+
+async function recalcInvoiceSubtotal(invoiceId: string) {
+  const [{ videoTotal }] = await db
+    .select({ videoTotal: sql<string>`coalesce(sum(${videos.price}), 0)` })
+    .from(videos)
+    .where(eq(videos.invoiceId, invoiceId));
+  const [{ itemTotal }] = await db
+    .select({ itemTotal: sql<string>`coalesce(sum(${invoiceItems.amount}), 0)` })
+    .from(invoiceItems)
+    .where(eq(invoiceItems.invoiceId, invoiceId));
+  await db
+    .update(invoices)
+    .set({ subtotal: Number(videoTotal) + Number(itemTotal) })
+    .where(eq(invoices.id, invoiceId));
+}
+
 export async function generateInvoice(formData: FormData): Promise<ActionResult & { id?: string }> {
   if (!(await isAdmin())) return { error: "Not authorized." };
 
@@ -397,12 +436,17 @@ export async function generateInvoice(formData: FormData): Promise<ActionResult 
     return { error: "Client and period are required." };
   }
 
+  const extras = readExtraItems(formData);
+  if ("error" in extras) return { error: extras.error };
+
   const eligible = await getInvoiceableVideos(clientId, periodStart, periodEnd);
   if (eligible.length === 0) {
     return { error: "No unbilled videos for this client in that period." };
   }
 
-  const subtotal = eligible.reduce((sum, v) => sum + v.price, 0);
+  const subtotal =
+    eligible.reduce((sum, v) => sum + v.price, 0) +
+    extras.items.reduce((sum, i) => sum + i.amount, 0);
   const issueDate = new Date().toISOString().slice(0, 10);
   const invoiceNumber = await nextInvoiceNumber(new Date().getFullYear());
 
@@ -417,6 +461,11 @@ export async function generateInvoice(formData: FormData): Promise<ActionResult 
       subtotal,
     })
     .returning({ id: invoices.id });
+
+  // One at a time so created_at keeps the order the items were typed in.
+  for (const item of extras.items) {
+    await db.insert(invoiceItems).values({ ...item, invoiceId: invoice.id });
+  }
 
   await db
     .update(videos)
