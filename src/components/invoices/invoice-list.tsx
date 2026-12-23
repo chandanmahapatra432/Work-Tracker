@@ -11,10 +11,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { InvoiceStatusSelect } from "./invoice-status-select";
 import { DeleteInvoiceButton } from "./delete-invoice-button";
-import type { Client, Invoice } from "@/db/schema";
+import { InvoiceContentsDialog } from "./invoice-contents-dialog";
+import type { Client, Invoice, InvoiceItem, Video } from "@/db/schema";
 import { formatCurrency } from "@/lib/currency";
 
-type InvoiceWithClient = Invoice & { client: Client };
+type InvoiceWithClient = Invoice & { client: Client; videos: Video[]; items: InvoiceItem[] };
 
 export function InvoiceList({ invoices }: { invoices: InvoiceWithClient[] }) {
   return (
@@ -53,6 +54,11 @@ export function InvoiceList({ invoices }: { invoices: InvoiceWithClient[] }) {
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center justify-end gap-1">
+                    <InvoiceContentsDialog
+                      invoiceNumber={inv.invoiceNumber}
+                      videos={inv.videos}
+                      items={inv.items}
+                    />
                     <Button variant="ghost" size="icon-sm" asChild>
                       <Link href={`/api/invoices/${inv.id}/pdf`} target="_blank">
                         <Download className="size-4" />

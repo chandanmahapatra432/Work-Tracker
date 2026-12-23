@@ -19,7 +19,11 @@ export default async function InvoicesPage() {
   const [rows, allClients] = await Promise.all([
     db.query.invoices.findMany({
       orderBy: [desc(invoices.issueDate)],
-      with: { client: true },
+      with: {
+        client: true,
+        videos: { orderBy: (v, { asc }) => [asc(v.date)] },
+        items: { orderBy: (i, { asc }) => [asc(i.createdAt)] },
+      },
     }),
     db.query.clients.findMany({ orderBy: [asc(clients.name)] }),
   ]);

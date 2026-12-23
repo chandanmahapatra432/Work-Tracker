@@ -504,6 +504,47 @@ export async function updateInvoiceStatus(id: string, status: string): Promise<A
   return {};
 }
 
+/** Takes one video off its invoice (it goes back to unbilled) and fixes the total. */
+export async function removeVideoFromInvoice(videoId: string): Promise<ActionResult> {
+  if (!(await isAdmin())) return { error: "Not authorized." };
+
+  const [video] = await db
+    .select({ invoiceId: videos.invoiceId })
+    .from(videos)
+    .where(eq(videos.id, videoId));
+  if (!video?.invoiceId) return { error: "This video isn't on an invoice." };
+
+  const [{ count }] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(videos)
+    .where(eq(videos.invoiceId, video.invoiceId));
+  if (count <= 1) {
+    return { error: "An invoice needs at least one video. Delete the invoice instead." };
+  }
+
+  await db.update(videos).set({ invoiceId: null, updatedAt: new Date() }).where(eq(videos.id, videoId));
+  await recalcInvoiceSubtotal(video.invoiceId);
+  revalidatePath("/invoices");
+  revalidatePath("/");
+  return {};
+}
+
+/** Removes one extra line item from an invoice and fixes the total. */
+export async function removeInvoiceItem(itemId: string): Promise<ActionResult> {
+  if (!(await isAdmin())) return { error: "Not authorized." };
+
+  const [item] = await db
+    .select({ invoiceId: invoiceItems.invoiceId })
+    .from(invoiceItems)
+    .where(eq(invoiceItems.id, itemId));
+  if (!item) return { error: "That item no longer exists." };
+
+  await db.delete(invoiceItems).where(eq(invoiceItems.id, itemId));
+  await recalcInvoiceSubtotal(item.invoiceId);
+  revalidatePath("/invoices");
+  return {};
+}
+
 /** Deleting an invoice frees its videos back up as unbilled. */
 export async function deleteInvoice(id: string): Promise<void> {
   if (!(await isAdmin())) return;
