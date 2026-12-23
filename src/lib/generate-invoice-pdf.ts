@@ -1,4 +1,6 @@
 import PDFDocument from "pdfkit";
+import QRCode from "qrcode";
+import { getPaymentInfo, upiPaymentLink } from "./payment-info";
 import type { Client, Invoice, InvoiceItem, Video } from "@/db/schema";
 import { BUSINESS_INFO } from "./business-info";
 import { billToLines } from "./bill-to";
@@ -20,7 +22,16 @@ function formatAmount(amount: number): string {
   return `${text}/-`;
 }
 
-export function generateInvoicePdf(invoice: InvoiceData): Promise<Buffer> {
+export async function generateInvoicePdf(invoice: InvoiceData): Promise<Buffer> {
+  const payment = getPaymentInfo();
+  const qr = payment?.upiId
+    ? await QRCode.toBuffer(upiPaymentLink(payment.upiId, BUSINESS_INFO.name, invoice.invoiceNumber), {
+        errorCorrectionLevel: "M",
+        margin: 1,
+        width: 300,
+      })
+    : null;
+
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: "A4", margin: 50 });
     const chunks: Buffer[] = [];
@@ -104,12 +115,50 @@ export function generateInvoicePdf(invoice: InvoiceData): Promise<Buffer> {
       .text("Total", 370, y, { width: 90 })
       .text(formatAmount(invoice.subtotal), 460, y, { width: 90, align: "right" });
 
+    let belowY = y + 40;
+
+    if (payment) {
+      const rows: [string, string | null][] = [
+        ["Account name", payment.bankName || payment.accountNumber || payment.ifsc ? BUSINESS_INFO.name : null],
+        ["Bank", payment.bankName],
+        ["A/C no.", payment.accountNumber],
+        ["IFSC", payment.ifsc],
+        ["UPI ID", payment.upiId],
+      ];
+      const lines = rows.filter((r): r is [string, string] => !!r[1]);
+      const blockHeight = Math.max(16 + lines.length * 15, qr ? 108 : 0);
+
+      if (belowY + blockHeight > 780) {
+        doc.addPage();
+        belowY = 50;
+      }
+
+      doc.fontSize(10).font("Helvetica-Bold").fillColor("#000000").text("Payment details", 50, belowY);
+      doc.font("Helvetica");
+      let lineY = belowY + 16;
+      for (const [label, value] of lines) {
+        doc.text(`${label}: ${value}`, 50, lineY, { width: 340 });
+        lineY += 15;
+      }
+
+      if (qr) {
+        doc.image(qr, 460, belowY, { width: 90 });
+        doc
+          .fontSize(8)
+          .font("Helvetica")
+          .fillColor("#666666")
+          .text("Scan to pay (UPI)", 440, belowY + 94, { width: 130, align: "center" });
+      }
+
+      belowY += blockHeight + 20;
+    }
+
     if (invoice.notes) {
       doc
         .fontSize(9)
         .font("Helvetica")
         .fillColor("#666666")
-        .text(invoice.notes, 50, y + 40, { width: 500 });
+        .text(invoice.notes, 50, belowY, { width: 500 });
     }
 
     doc.end();
