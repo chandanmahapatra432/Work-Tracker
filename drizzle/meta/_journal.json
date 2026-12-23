@@ -64,6 +64,13 @@
       "when": 1797066515353,
       "tag": "0008_cute_meteorite",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798016205896,
+      "tag": "0009_cold_rhino",
+      "breakpoints": true
     }
   ]
 }

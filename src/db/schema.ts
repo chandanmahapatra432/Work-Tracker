@@ -104,6 +104,9 @@ export const invoices = pgTable("invoices", {
   status: invoiceStatusEnum("status").notNull().default("Draft"),
   subtotal: numeric("subtotal", { precision: 10, scale: 2, mode: "number" }).notNull(),
   notes: text("notes"),
+  // Free text printed in the PDF's "Bill to" block. Null means "use the
+  // client's current name/company/email/address".
+  billTo: text("bill_to"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

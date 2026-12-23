@@ -459,6 +459,7 @@ export async function generateInvoice(formData: FormData): Promise<ActionResult 
       periodEnd,
       issueDate,
       subtotal,
+      billTo: str(formData, "billTo"),
     })
     .returning({ id: invoices.id });
 
@@ -501,6 +502,19 @@ export async function updateInvoiceStatus(id: string, status: string): Promise<A
 
   revalidatePath("/invoices");
   revalidatePath("/");
+  return {};
+}
+
+/** Sets the "Bill to" text printed on one invoice. Empty goes back to the client's own details. */
+export async function updateInvoiceBillTo(invoiceId: string, billTo: string): Promise<ActionResult> {
+  if (!(await isAdmin())) return { error: "Not authorized." };
+
+  const text = billTo.trim();
+  await db
+    .update(invoices)
+    .set({ billTo: text === "" ? null : text })
+    .where(eq(invoices.id, invoiceId));
+  revalidatePath("/invoices");
   return {};
 }
 

@@ -1,6 +1,7 @@
 import PDFDocument from "pdfkit";
 import type { Client, Invoice, InvoiceItem, Video } from "@/db/schema";
 import { BUSINESS_INFO } from "./business-info";
+import { billToLines } from "./bill-to";
 
 type InvoiceData = Invoice & { client: Client; videos: Video[]; items: InvoiceItem[] };
 
@@ -47,26 +48,21 @@ export function generateInvoicePdf(invoice: InvoiceData): Promise<Buffer> {
       .text(BUSINESS_INFO.email, 50, infoTop + 30);
 
     doc.font("Helvetica-Bold").text("Bill to", 300, infoTop);
-    doc.font("Helvetica").text(invoice.client.name, 300, infoTop + 15);
-    let billToY = infoTop + 30;
-    if (invoice.client.company) {
-      doc.text(invoice.client.company, 300, billToY);
-      billToY += 15;
-    }
-    if (invoice.client.email) {
-      doc.text(invoice.client.email, 300, billToY);
-      billToY += 15;
-    }
-    if (invoice.client.address) {
-      doc.text(invoice.client.address, 300, billToY, { width: 250 });
+    doc.font("Helvetica");
+    let billToY = infoTop + 15;
+    for (const line of billToLines(invoice, invoice.client)) {
+      doc.text(line, 300, billToY, { width: 250 });
+      billToY = doc.y + 2;
     }
 
+    // Push the rest of the page down if a long "Bill to" runs past the default spot.
+    const periodY = Math.max(210, billToY + 12);
     doc
       .fontSize(10)
       .font("Helvetica")
-      .text(`Billing period: ${invoice.periodStart} to ${invoice.periodEnd}`, 50, 210);
+      .text(`Billing period: ${invoice.periodStart} to ${invoice.periodEnd}`, 50, periodY);
 
-    let y = 245;
+    let y = periodY + 35;
     doc.font("Helvetica-Bold");
     for (const col of COLUMNS) {
       doc.text(col.label, col.x, y, { width: col.width, align: col.key === "price" ? "right" : "left" });

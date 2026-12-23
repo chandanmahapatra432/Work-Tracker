@@ -1,10 +1,17 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { ListChecks, X } from "lucide-react";
 import { toast } from "sonner";
-import { removeInvoiceItem, removeVideoFromInvoice, type ActionResult } from "@/app/actions/work";
+import {
+  removeInvoiceItem,
+  removeVideoFromInvoice,
+  updateInvoiceBillTo,
+  type ActionResult,
+} from "@/app/actions/work";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -67,12 +74,49 @@ function RemoveButton({
   );
 }
 
+function BillToEditor({ invoiceId, initial }: { invoiceId: string; initial: string }) {
+  const [text, setText] = useState(initial);
+  const [isPending, startTransition] = useTransition();
+
+  function handleSave() {
+    startTransition(async () => {
+      const result = await updateInvoiceBillTo(invoiceId, text);
+      if (result.error) toast.error(result.error);
+      else toast.success("Bill to updated");
+    });
+  }
+
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={`bill-to-${invoiceId}`}>Bill to</Label>
+      <Textarea
+        id={`bill-to-${invoiceId}`}
+        rows={4}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          Printed on the PDF. Leave it empty to use the client&apos;s own details.
+        </p>
+        <Button size="sm" onClick={handleSave} disabled={isPending || text === initial}>
+          {isPending ? "Saving..." : "Save"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function InvoiceContentsDialog({
+  invoiceId,
   invoiceNumber,
+  billTo,
   videos,
   items,
 }: {
+  invoiceId: string;
   invoiceNumber: string;
+  billTo: string;
   videos: Video[];
   items: InvoiceItem[];
 }) {
@@ -87,11 +131,14 @@ export function InvoiceContentsDialog({
         <DialogHeader>
           <DialogTitle>{invoiceNumber}</DialogTitle>
           <DialogDescription>
-            Remove a video to take it off this invoice. It goes back to unbilled and the total updates.
+            Change who it&apos;s billed to, or remove a video to take it off this invoice. A removed
+            video goes back to unbilled and the total updates.
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-4">
+          <BillToEditor invoiceId={invoiceId} initial={billTo} />
+
           <div className="space-y-2">
             <p className="text-sm font-medium">Videos</p>
             {videos.map((v) => (

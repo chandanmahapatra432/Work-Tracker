@@ -15,6 +15,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { clientBillTo } from "@/lib/bill-to";
 import {
   Select,
   SelectContent,
@@ -52,6 +54,7 @@ export function GenerateInvoiceDialog({ clients }: { clients: Client[] }) {
   const [periodEnd, setPeriodEnd] = useState(lastOfMonth(-1));
   const [eligible, setEligible] = useState<Video[]>([]);
   const [extras, setExtras] = useState<ExtraRow[]>([]);
+  const [billTo, setBillTo] = useState("");
   const [isPreviewing, startPreview] = useTransition();
   const [isGenerating, startGenerate] = useTransition();
 
@@ -73,6 +76,12 @@ export function GenerateInvoiceDialog({ clients }: { clients: Client[] }) {
   }, 0);
   const total = eligible.reduce((sum, v) => sum + v.price, 0) + extrasTotal;
 
+  function handleClientChange(id: string) {
+    setClientId(id);
+    const client = clients.find((c) => c.id === id);
+    setBillTo(client ? clientBillTo(client) : "");
+  }
+
   function updateExtra(key: number, patch: Partial<ExtraRow>) {
     setExtras((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   }
@@ -82,6 +91,7 @@ export function GenerateInvoiceDialog({ clients }: { clients: Client[] }) {
     formData.set("clientId", clientId);
     formData.set("periodStart", periodStart);
     formData.set("periodEnd", periodEnd);
+    formData.set("billTo", billTo);
     formData.set(
       "extraItems",
       JSON.stringify(extras.map(({ description, amount }) => ({ description, amount })))
@@ -94,6 +104,8 @@ export function GenerateInvoiceDialog({ clients }: { clients: Client[] }) {
       } else {
         toast.success("Invoice generated");
         setExtras([]);
+        setBillTo("");
+        setClientId("");
         setOpen(false);
         if (result.id) window.open(`/api/invoices/${result.id}/pdf`, "_blank");
       }
@@ -119,7 +131,7 @@ export function GenerateInvoiceDialog({ clients }: { clients: Client[] }) {
         <div className="grid gap-4 py-2">
           <div className="grid gap-2">
             <Label htmlFor="invoice-client">Client</Label>
-            <Select value={clientId} onValueChange={setClientId}>
+            <Select value={clientId} onValueChange={handleClientChange}>
               <SelectTrigger id="invoice-client">
                 <SelectValue placeholder="Select a client" />
               </SelectTrigger>
@@ -131,6 +143,20 @@ export function GenerateInvoiceDialog({ clients }: { clients: Client[] }) {
                 ))}
               </SelectContent>
             </Select>
+          </div>
+
+          <div className="grid gap-2">
+            <Label htmlFor="invoice-bill-to">Bill to</Label>
+            <Textarea
+              id="invoice-bill-to"
+              rows={4}
+              value={billTo}
+              onChange={(e) => setBillTo(e.target.value)}
+              placeholder="Pick a client, or type who this invoice is for"
+            />
+            <p className="text-xs text-muted-foreground">
+              Filled in from the client. Change it to print something different on this invoice.
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
